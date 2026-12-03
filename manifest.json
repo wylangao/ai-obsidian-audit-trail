@@ -1,0 +1,9 @@
+{
+  "id": "copilot-step-log",
+  "name": "Copilot Step Log",
+  "version": "0.9.0",
+  "minAppVersion": "1.4.0",
+  "description": "Logs each Obsidian Copilot run to a history folder and adds a « ‹ › » bar to step through the note's versions before and after Copilot edits.",
+  "author": "Wylan Gao",
+  "isDesktopOnly": false
+}

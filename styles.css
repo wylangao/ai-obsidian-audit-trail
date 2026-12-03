@@ -1,0 +1,23 @@
+/* Copilot Step Log: « ‹ 1/2 › » bar in the note's header toolbar, left of the Copilot icon */
+.csl-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+  margin-right: 4px;
+  padding-right: 6px;
+  border-right: 1px solid var(--background-modifier-border);
+  user-select: none;
+}
+
+.csl-bar .csl-btn.is-disabled {
+  color: var(--text-faint);
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.csl-bar .csl-label {
+  padding: 0 2px;
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
