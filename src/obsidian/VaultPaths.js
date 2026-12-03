@@ -10,14 +10,30 @@ class VaultPaths {
   constructor(app, getSettings) {
     this.app = app;
     this.getSettings = getSettings;
+    this.copilotFolder = null; // read from Copilot's saved settings by loadCopilotFolder()
+  }
+
+  /**
+   * Read Copilot's "defaultSaveFolder" from its saved settings file
+   * (<config folder>/plugins/copilot/data.json). Uses only public APIs; if the
+   * file is missing or unreadable, the default folder is used.
+   */
+  async loadCopilotFolder() {
+    const file = normalizePath(`${this.app.vault.configDir}/plugins/copilot/data.json`);
+    try {
+      if (await this.app.vault.adapter.exists(file)) {
+        const folder = JSON.parse(await this.app.vault.adapter.read(file)).defaultSaveFolder;
+        this.copilotFolder = typeof folder === "string" && folder.trim() ? folder.trim() : null;
+      }
+    } catch (e) {
+      this.copilotFolder = null;
+    }
   }
 
   /** The plugin setting if set, otherwise Copilot's own "defaultSaveFolder". */
   conversationsFolder() {
     const own = this.getSettings().conversationsFolder.trim();
-    if (own) return normalizePath(own);
-    const copilot = this.app.plugins?.plugins?.copilot;
-    return normalizePath(copilot?.settings?.defaultSaveFolder || COPILOT_DEFAULT_FOLDER);
+    return normalizePath(own || this.copilotFolder || COPILOT_DEFAULT_FOLDER);
   }
 
   historyFolder() {

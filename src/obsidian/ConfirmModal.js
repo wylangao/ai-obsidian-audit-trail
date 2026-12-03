@@ -28,7 +28,12 @@ class ConfirmModal extends Modal {
     }
     new Setting(this.contentEl)
       .addButton((b) => b.setButtonText(cancelText).onClick(() => this.answer(false)))
-      .addButton((b) => b.setButtonText(confirmText).setWarning().onClick(() => this.answer(true)));
+      .addButton((b) => {
+        b.setButtonText(confirmText).onClick(() => this.answer(true));
+        // setDestructive (Obsidian 1.13+) replaces the deprecated setWarning.
+        if (typeof b.setDestructive === "function") b.setDestructive();
+        else b.setWarning();
+      });
   }
 
   answer(value) {

@@ -7,6 +7,13 @@ An Obsidian plugin for [Obsidian Copilot](https://github.com/logancyang/obsidian
 - **« ‹ 1/3 › » bar:** in the note's toolbar, left of the Copilot icon. Step backward and forward through the note's versions from before and after each Copilot edit, or jump to the first or most recent one. Typing in an older version is saved as a new version, so nothing is lost. On a Steps History or change log, the same bar steps through the note's change logs ("Log · 3 changes", "2 / 3") and updates live.
 - The plugin only *reads* Copilot's conversation notes. It does not add anything to your notes' text.
 
+## Requirements and privacy
+
+- Obsidian 1.6.6 or later, and the [Obsidian Copilot](https://github.com/logancyang/obsidian-copilot) plugin in agent mode (this plugin reads the chats Copilot saves).
+- **No network use and no telemetry.** Everything stays in your vault.
+- **What it reads:** Copilot's saved chats (by default `copilot/copilot-conversations/`) and Copilot's folder setting from `.obsidian/plugins/copilot/data.json`. You can set the chats folder yourself in the plugin's settings instead.
+- Not affiliated with Obsidian or with the Obsidian Copilot plugin.
+
 ## Project layout
 
 ```

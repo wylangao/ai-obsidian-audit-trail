@@ -1,9 +1,9 @@
 {
   "id": "copilot-step-log",
   "name": "Copilot Step Log",
-  "version": "0.9.0",
-  "minAppVersion": "1.4.0",
-  "description": "Logs each Obsidian Copilot run to a history folder and adds a « ‹ › » bar to step through the note's versions before and after Copilot edits.",
+  "version": "0.9.1",
+  "minAppVersion": "1.6.6",
+  "description": "Log every Copilot agent run in a Steps History note with a change log per edit, and step back and forth through a note's versions from before and after each Copilot edit.",
   "author": "Wylan Gao",
   "isDesktopOnly": false
 }

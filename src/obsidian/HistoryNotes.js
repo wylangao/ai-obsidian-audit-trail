@@ -109,7 +109,8 @@ class HistoryNotes {
     const vault = this.app.vault;
     const existing = vault.getAbstractFileByPath(path);
     if (existing instanceof TFile) {
-      if ((await vault.read(existing)) !== content) await vault.modify(existing, content);
+      // Vault.process for background edits (Obsidian guideline); skip if unchanged.
+      if ((await vault.cachedRead(existing)) !== content) await vault.process(existing, () => content);
       return;
     }
     await this.paths.ensureFolder(path.split("/").slice(0, -1).join("/"));

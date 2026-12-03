@@ -1,8 +1,8 @@
 {
   "name": "copilot-step-log",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "private": true,
-  "description": "Obsidian plugin: logs each Obsidian Copilot run and adds a « ‹ › » bar to step through a note's versions before and after Copilot edits.",
+  "description": "Log every Copilot agent run in a Steps History note with a change log per edit, and step back and forth through a note's versions from before and after each Copilot edit.",
   "scripts": {
     "build": "node scripts/build.js",
     "test": "node --test \"test/*.test.js\"",

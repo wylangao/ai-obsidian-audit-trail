@@ -47,6 +47,7 @@ function fakeVault(files) {
     files, disk, trash,
     app: {
       vault: {
+        configDir: ".obsidian",
         getMarkdownFiles: () => Object.keys(files).map((p) => new TFile(p)),
         cachedRead: async (f) => files[f.path],
         read: async (f) => files[f.path],
@@ -301,4 +302,22 @@ test("the Changes folder moves with a renamed note and goes to the trash with it
   await new Promise((r) => setTimeout(r, 400));
   assert.deepStrictEqual(v.trash.slice().sort(), ["step-log-history/Renamed Note - Changes", "step-log-history/Renamed Note - Steps History.md"]);
   assert.ok(!Object.keys(files).some((k) => k.startsWith("step-log-history/Renamed Note")));
+});
+
+test("the chats folder comes from Copilot's saved settings, read without private APIs", { skip: !fs.existsSync(DIST) && "run npm run build first" }, async () => {
+  delete require.cache[DIST];
+  const Plugin = require(DIST);
+  const v = fakeVault({});
+  await v.app.vault.adapter.write(".obsidian/plugins/copilot/data.json", JSON.stringify({ defaultSaveFolder: "AI/chats" }));
+  const p = new Plugin(v.app, { id: "copilot-step-log", dir: ".obsidian/plugins/copilot-step-log" });
+  await p.onload();
+  assert.strictEqual(p.paths.conversationsFolder(), "AI/chats");
+  assert.ok(p.paths.isConversation(new TFile("AI/chats/x.md")));
+  p.settings.conversationsFolder = "Mine";
+  assert.strictEqual(p.paths.conversationsFolder(), "Mine"); // your own setting wins
+  // Missing or broken file -> default folder.
+  await v.app.vault.adapter.write(".obsidian/plugins/copilot/data.json", "not json");
+  p.settings.conversationsFolder = "";
+  await p.paths.loadCopilotFolder();
+  assert.strictEqual(p.paths.conversationsFolder(), "copilot/copilot-conversations");
 });

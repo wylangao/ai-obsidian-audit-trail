@@ -47,6 +47,7 @@ class CopilotStepLogPlugin extends Plugin {
     this.confirm = (opts) => ConfirmModal.ask(this.app, opts); // replaceable in tests
 
     this.paths = new VaultPaths(this.app, () => this.settings);
+    await this.paths.loadCopilotFolder();
     this.store = new VersionStore(this.app, this.manifest.dir);
     this.history = new HistoryNotes(this.app, this.paths, () => this.settings);
 
@@ -284,7 +285,7 @@ class CopilotStepLogPlugin extends Plugin {
     this.store.setPosition(file.path, r.pos);
     if (r.write != null) {
       this.navigating = true;
-      try { await this.app.vault.modify(file, r.write); } finally { this.navigating = false; }
+      try { await this.app.vault.process(file, () => r.write); } finally { this.navigating = false; }
     }
     this.refreshBar(file);
   }

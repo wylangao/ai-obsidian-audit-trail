@@ -10,6 +10,11 @@ class StepLogSettingTab extends PluginSettingTab {
   }
 
   display() {
+    // Re-read Copilot's folder setting once each time the tab is opened.
+    if (!this.copilotFolderChecked) {
+      this.copilotFolderChecked = true;
+      this.plugin.paths.loadCopilotFolder().then(() => this.display());
+    }
     const { containerEl } = this;
     const s = this.plugin.settings;
     const save = () => this.plugin.saveState();
@@ -17,15 +22,15 @@ class StepLogSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName("Where to put the steps")
-      .setDesc("History: each Copilot run gets its own note in the history folder, and your note shows a « ‹ › » bar to step through its versions. Inside the note: a folded box at the bottom.")
+      .setDesc("History folder: each note gets a \"Steps History\" note and a change log per Copilot edit, and the note's toolbar gets back and forward buttons for its versions. Inside the note: a folded box at the bottom of the note.")
       .addDropdown((d) => d
-        .addOption("history", "History folder + « ‹ › » bar")
+        .addOption("history", "History folder and version buttons")
         .addOption("inline", "Inside the note")
         .setValue(s.mode)
         .onChange(async (v) => { s.mode = v; await save(); this.plugin.refreshBar(); }));
 
-    this.text("History folder", "Where each note's \"<Note> - Steps History\" is kept.", "logFolder", (v) => v.trim() || DEFAULT_SETTINGS.logFolder);
-    this.toggle("Create a Steps History for every new note", "createHistoryForNewNotes");
+    this.text("History folder", "Where each note's \"Steps History\" note and change logs are kept.", "logFolder", (v) => v.trim() || DEFAULT_SETTINGS.logFolder);
+    this.toggle("Create a \"Steps History\" note for every new note", "createHistoryForNewNotes");
     this.number("Versions kept per note", "maxVersionsPerNote", 2);
     this.text(
       "Copilot conversations folder",
@@ -35,6 +40,10 @@ class StepLogSettingTab extends PluginSettingTab {
     );
     this.toggle("Also log notes Copilot only read", "logReadOnlyNotes");
     this.toggle("Start folded (inside-the-note mode)", "startFolded");
+  }
+
+  hide() {
+    this.copilotFolderChecked = false;
   }
 
   text(name, desc, key, clean) {
