@@ -107,3 +107,15 @@ test("the same run recorded twice updates its 'after' instead of adding versions
   list = addRunVersions(list, "all done", "next run", { ...meta, runKey: "s|2" }, 60);
   assert.deepStrictEqual(texts(list), ["draft", "all done", "next run"]);
 });
+
+test("a run that didn't change the note (edit denied) adds no version", () => {
+  const denied = { requestTime: "2026/12/02 20:29:58", time: "2026/12/02 20:29:58", request: "fix the grammar", runKey: "s|1" };
+  let list = addRunVersions([], "original", "original", denied, 60);
+  assert.deepStrictEqual(list, []);
+  // The next run that does change it is labelled correctly: before = the original.
+  const red = { requestTime: "2026/12/02 20:31:30", time: "2026/12/02 20:31:30", request: "highlight verbs", runKey: "s|2" };
+  list = addRunVersions(list, "original", "red verbs", red, 60);
+  assert.deepStrictEqual(texts(list), ["original", "red verbs"]);
+  assert.strictEqual(list[0].label, "Before Copilot: “highlight verbs”");
+  assert.strictEqual(list[1].label, "After Copilot: “highlight verbs”");
+});

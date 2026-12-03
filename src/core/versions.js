@@ -35,8 +35,10 @@ function addRunVersions(list, before, after, meta, max) {
     if (after !== last.content) out[out.length - 1] = { ...last, t: parseStamp(meta.time), at: meta.time, content: after };
     return out.slice(-max);
   }
+  // The run didn't change the note (e.g. its edit was denied): no version.
+  if (before != null && after === before) return out.slice(-max);
   const lastContent = () => (out.length ? out[out.length - 1].content : null);
-  if (before != null && before !== lastContent() && before !== after) {
+  if (before != null && before !== lastContent()) {
     out.push({ t: parseStamp(meta.requestTime), at: meta.requestTime, label: `Before Copilot: “${meta.request}”`, content: before });
   }
   if (after !== lastContent()) {

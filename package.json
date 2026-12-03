@@ -1,6 +1,6 @@
 {
   "name": "copilot-step-log",
-  "version": "0.9.1",
+  "version": "0.9.2",
   "private": true,
   "description": "Log every Copilot agent run in a Steps History note with a change log per edit, and step back and forth through a note's versions from before and after each Copilot edit.",
   "scripts": {
