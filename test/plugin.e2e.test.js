@@ -24,13 +24,19 @@ const obsidianStub = {
     async saveData(d) { this._data = JSON.parse(JSON.stringify(d)); }
     addSettingTab() {}
     addCommand(c) { this.commands[c.id] = c; }
+    addRibbonIcon(icon, title, cb) { this.ribbon = { icon, title, cb }; }
+    registerView(type, make) { this.views = { ...(this.views || {}), [type]: make }; }
     registerEvent() {}
   },
   PluginSettingTab: class {},
+  ItemView: class {},
+  MarkdownRenderer: { render: async () => {} },
   Modal: class {},
   Setting: class {},
   Notice: class {},
   setIcon() {},
+  addIcon(id, svg) { obsidianStub.icons[id] = svg; },
+  icons: {},
   normalizePath: (p) => p.split("\\").join("/").replace(/\/+$/, ""),
 };
 const realLoad = Module._load;
@@ -42,9 +48,11 @@ function fakeVault(files) {
   const folders = new Set();
   const disk = {};
   const trash = [];
+  const active = { file: null };
+  const opened = [];
   const has = (p) => files[p] !== undefined;
   return {
-    files, disk, trash,
+    files, disk, trash, active, opened,
     app: {
       vault: {
         configDir: ".obsidian",
@@ -90,7 +98,7 @@ function fakeVault(files) {
         },
       },
       metadataCache: { getFirstLinkpathDest: () => null },
-      workspace: { onLayoutReady() {}, getActiveFile: () => null, getActiveViewOfType: () => null, getLeavesOfType: () => [], on() {} },
+      workspace: { onLayoutReady() {}, getActiveFile: () => active.file, getLeaf: () => ({ openFile: async (f) => { opened.push(f.path); }, setViewState: async (st) => { opened.push(st); } }), getActiveViewOfType: () => null, getLeavesOfType: () => [], on() {} },
       plugins: { plugins: {} },
     },
   };
@@ -320,4 +328,36 @@ test("the chats folder comes from Copilot's saved settings, read without private
   p.settings.conversationsFolder = "";
   await p.paths.loadCopilotFolder();
   assert.strictEqual(p.paths.conversationsFolder(), "copilot/copilot-conversations");
+});
+
+test("the ribbon logo opens the step graph for the current note; the command opens the Steps History", { skip: !fs.existsSync(DIST) && "run npm run build first" }, async () => {
+  const files = { "Notes/Essay.md": "text" };
+  const { p, v } = await startPlugin(files, Date.now());
+  assert.strictEqual(p.ribbon.icon, "copilot-step-log");
+  assert.strictEqual(p.ribbon.title, "Open step graph");
+  assert.ok(p.views["csl-step-graph"], "the step graph view is registered");
+  assert.match(obsidianStub.icons["copilot-step-log"], /currentColor/);
+
+  // On a note: that note's graph.
+  v.active.file = new TFile("Notes/Essay.md");
+  await p.ribbon.cb();
+  assert.deepStrictEqual(v.opened.pop(), { type: "csl-step-graph", active: true, state: { notePath: "Notes/Essay.md" } });
+
+  // On one of its change logs: the graph of the note it belongs to.
+  v.active.file = new TFile("step-log-history/Notes/Essay - Changes/2026-12-02 194136 - Essay.md");
+  await p.ribbon.cb();
+  assert.strictEqual(v.opened.pop().state.notePath, "Notes/Essay.md");
+
+  // No note open: every note that has history.
+  v.active.file = null;
+  await p.ribbon.cb();
+  assert.strictEqual(v.opened.pop().state.notePath, null);
+
+  // The command still opens (and creates) the Steps History…
+  v.active.file = new TFile("Notes/Essay.md");
+  await p.commands["open-steps-history"].callback();
+  assert.ok("step-log-history/Notes/Essay - Steps History.md" in files);
+  assert.strictEqual(v.opened.pop(), "step-log-history/Notes/Essay - Steps History.md");
+  // …and the note now shows up in the all-notes graph.
+  assert.deepStrictEqual(p.notesWithHistory(), ["Notes/Essay.md"]);
 });

@@ -62,7 +62,12 @@ class VaultPaths {
 
   /** True if any of the entry's targets is this file. */
   entryTouches(entry, file) {
-    return entry.targets.some((t) => this.resolve(t)?.path === file.path);
+    return this.entryTouchesPath(entry, file.path);
+  }
+
+  /** True if any of the entry's targets is the note at this path. */
+  entryTouchesPath(entry, notePath) {
+    return entry.targets.some((t) => this.resolve(t)?.path === notePath);
   }
 
   async ensureFolder(path) {

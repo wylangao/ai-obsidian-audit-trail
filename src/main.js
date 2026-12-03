@@ -6,7 +6,9 @@
 // Flow: Copilot saves a chat → we wait until it stops writing → parse the steps →
 // write a history note per run → save the note's before/after versions → redraw the bar.
 
-const { Plugin, Notice, TFile, MarkdownView } = require("obsidian");
+const { Plugin, Notice, TFile, MarkdownView, addIcon } = require("obsidian");
+const { ICON_ID, ICON_SVG } = require("./obsidian/icon");
+const { StepGraphView, VIEW_TYPE: GRAPH_VIEW } = require("./obsidian/StepGraphView");
 const { loadSettings } = require("./settings");
 const { parseConversation, sameEntry } = require("./core/conversation");
 const { parseStamp, noExt, formatCentral } = require("./core/text");
@@ -52,6 +54,9 @@ class CopilotStepLogPlugin extends Plugin {
     this.history = new HistoryNotes(this.app, this.paths, () => this.settings);
 
     this.addSettingTab(new StepLogSettingTab(this.app, this));
+    addIcon(ICON_ID, ICON_SVG);
+    this.registerView(GRAPH_VIEW, (leaf) => new StepGraphView(leaf, this));
+    this.addRibbonIcon(ICON_ID, "Open step graph", () => this.openStepGraph());
     this.registerCommands();
     this.app.workspace.onLayoutReady(() => this.registerWatchers());
   }
@@ -64,7 +69,57 @@ class CopilotStepLogPlugin extends Plugin {
 
   // ----- setup -----
 
+  /**
+   * The original note behind the active file: the note itself, or for a step
+   * log the note it belongs to. Null if there is no such note (no file open,
+   * or a Copilot chat).
+   */
+  activeOriginalNotePath() {
+    const file = this.app.workspace.getActiveFile();
+    if (!file) return null;
+    if (this.paths.isHistoryNote(file)) {
+      const target = logTarget(file.path, this.paths.historyFolder());
+      return target ? target.notePath : null;
+    }
+    return this.paths.isTrackable(file) ? file.path : null;
+  }
+
+  /**
+   * Ribbon logo: open the step graph for the current note (green = the note,
+   * red = its history). With no note open, every note that has history.
+   */
+  async openStepGraph() {
+    const leaf = this.app.workspace.getLeaf("tab");
+    await leaf.setViewState({ type: GRAPH_VIEW, active: true, state: { notePath: this.activeOriginalNotePath() } });
+  }
+
+  /** Every original note that has a Steps History, by path. */
+  notesWithHistory() {
+    const folder = this.paths.historyFolder();
+    return this.app.vault
+      .getMarkdownFiles()
+      .map((f) => logTarget(f.path, folder))
+      .filter((t) => t && t.kind === "history" && this.app.vault.getAbstractFileByPath(t.notePath))
+      .map((t) => t.notePath)
+      .sort();
+  }
+
+  /** Command: open the current note's Steps History (created if missing). */
+  async openStepsHistory() {
+    const notePath = this.activeOriginalNotePath();
+    if (!notePath) {
+      new Notice("Open a note first to see its Steps History.");
+      return;
+    }
+    const note = this.app.vault.getAbstractFileByPath(notePath);
+    if (!this.history.fileFor(notePath) && note instanceof TFile) await this.history.createFor(note);
+    const history = this.history.fileFor(notePath);
+    if (history) await this.app.workspace.getLeaf("tab").openFile(history);
+  }
+
   registerCommands() {
+    this.addCommand({ id: "open-steps-history", name: "Open Steps History for this note", callback: () => this.openStepsHistory() });
+    this.addCommand({ id: "open-step-graph", name: "Open step graph (history red, original green)", callback: () => this.openStepGraph() });
     for (const c of MOVE_COMMANDS) {
       this.addCommand({
         id: c.id,
