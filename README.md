@@ -1,6 +1,50 @@
-# Copilot Step Log
+# AI Obsidian Audit Trail (Copilot Step Log)
 
-An Obsidian plugin for [Obsidian Copilot](https://github.com/logancyang/obsidian-copilot) agent mode.
+An Obsidian plugin for [Obsidian Copilot](https://github.com/logancyang/obsidian-copilot) agent mode that keeps **receipts of every change an AI makes to your notes**: what you asked, what it changed, and proof of the text before and after. Everything stays on your computer as plain Markdown.
+
+## How it works, in pictures
+
+The demo below asks Copilot to fix the grammar in an essay, one paragraph at a time.
+
+### 1. Ask Copilot to edit a note, and see exactly what it changed
+
+Open the note and the change shows up like a GitHub diff: **added words in green**, **removed words in red with a line through them**, and line numbers on the left marked **+** (added), **−** (removed) or **±** (both). The bar at the top steps back and forth through the note's versions (« ‹ 5 / 5 › »).
+
+![The essay after Copilot's first edit, with added words in green, removed words in red, and line numbers](docs/images/1-note-diff.jpg)
+
+The **`+18 −20`** badge counts the words added and removed. Click it to hide or show the highlights; hover it to see what the note is compared with: the time of the last AI change, your exact prompt, and which lines changed.
+
+![Hovering the +18 −20 badge shows the prompt, the time and the changed lines](docs/images/2-diff-badge.jpg)
+
+### 2. Each prompt is compared with the note just before it
+
+Ask for another fix and only the **new** change is highlighted (`+11 −10`, paragraph 3). The first paragraphs, already accepted, show as normal text. The bar is now at version 6 / 6.
+
+![After a second prompt, only the third paragraph's changes are highlighted](docs/images/3-next-change.jpg)
+
+### 3. Every change gets a receipt
+
+A receipt is a note in the `AI Evidence/` folder. Its properties are the record: when it was **created** and **prompted**, which note it's for, the prompt, a link to the chat, words removed and added, and the **SHA-256 fingerprints** of the note before and after. Because they're properties, Obsidian can sort and filter receipts like a table.
+
+![A receipt's properties: created, prompted, the prompt, word counts and fingerprints](docs/images/4-receipt-properties.jpg)
+
+Further down, **What changed** shows the edit, with links to the frozen **Before** and **After** copies of the note, and **Proof** lists their fingerprints. If anyone edits a snapshot later, its fingerprint stops matching. Notice that this receipt's *before* fingerprint (`41cb39…`) is the previous receipt's *after*: the receipts chain together.
+
+![What changed and Proof sections of a receipt](docs/images/5-receipt-proof.jpg)
+
+### 4. One audit trail for the whole vault
+
+`AI Evidence/Audit Trail.md` lists every receipt, newest first: when, which note, the prompt, words −/+, a link to the receipt, and whether it checks out. Run **Verify AI Evidence receipts** from the command palette to re-check every fingerprint.
+
+![The Audit Trail table with two verified receipts](docs/images/6-audit-trail.jpg)
+
+### 5. See it all as a graph
+
+Click the magnifying glass in the left ribbon. **Green** = a note AI changed, **red** = its history (Steps History and receipts), **gray** = not changed by AI yet, and an **orange ring** marks a receipt whose snapshot was edited after it was made. « ‹ › » at the top steps through the changes in time order.
+
+![The AI Evidence graph with its legend](docs/images/7-graph.jpg)
+
+## Features
 
 - **Steps History per note:** every note gets its own `<Note> - Steps History.md` in `AI Evidence/` (mirroring your folders), created when you make the note. Each Copilot run on the note is added to it, newest first: when it ran (Central Time), what you asked, the steps the agent took (Read, Edit, Write, Grep…), and a link to the chat. It follows the note if you rename or move it.
 - **A receipt per Copilot edit:** each change gets its own receipt in `AI Evidence/<Note> - Receipts/`, linked from the Steps History. Its **What changed** section shows the difference: removed words in red with a line through, added words in green.
