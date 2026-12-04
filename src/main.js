@@ -4,7 +4,8 @@
 //   obsidian/    the parts that touch the vault and the screen
 //
 // Flow: Copilot saves a chat → we wait until it stops writing → parse the steps →
-// write a history note per run → save the note's before/after versions → redraw the bar.
+// write a history note per run → save the note's before/after versions and freeze
+// them as .md snapshots → add the "What changed" diff to each change log → redraw the bar.
 
 const { Plugin, Notice, TFile, MarkdownView, addIcon } = require("obsidian");
 const { ICON_ID, ICON_SVG } = require("./obsidian/icon");
@@ -13,12 +14,22 @@ const { loadSettings } = require("./settings");
 const { parseConversation, sameEntry } = require("./core/conversation");
 const { parseStamp, noExt, formatCentral } = require("./core/text");
 const { logTarget, changeTime, sortChanges, logBarState, logMove } = require("./core/logs");
-const { removeBlock } = require("./core/render");
+const { removeBlock, CHANGES_SUFFIX, LEGACY_CHANGES_SUFFIX } = require("./core/render");
+const { sha256, statusText } = require("./core/audit");
+const { diffStats } = require("./core/diff");
+
+/** Words removed/added by a change, kept with its fingerprints. */
+function wordCounts(before, after) {
+  const { removed, added } = diffStats(before, after);
+  return { removed, added };
+}
 const { addRunVersions, move, barState, barTooltip, contentBefore } = require("./core/versions");
 const { VaultPaths } = require("./obsidian/VaultPaths");
 const { VersionStore } = require("./obsidian/VersionStore");
 const { HistoryNotes } = require("./obsidian/HistoryNotes");
 const { NavBar } = require("./obsidian/NavBar");
+const { diffExtension } = require("./obsidian/DiffHighlight");
+const { NoteDiff } = require("./obsidian/NoteDiff");
 const { StepLogSettingTab } = require("./obsidian/SettingsTab");
 const { ConfirmModal } = require("./obsidian/ConfirmModal");
 
@@ -56,9 +67,14 @@ class CopilotStepLogPlugin extends Plugin {
     this.addSettingTab(new StepLogSettingTab(this.app, this));
     addIcon(ICON_ID, ICON_SVG);
     this.registerView(GRAPH_VIEW, (leaf) => new StepGraphView(leaf, this));
-    this.addRibbonIcon(ICON_ID, "Open step graph", () => this.openStepGraph());
+    this.registerEditorExtension(diffExtension);
+    this.noteDiff = new NoteDiff(this);
+    this.addRibbonIcon(ICON_ID, "Open AI Evidence", () => this.openStepGraph());
     this.registerCommands();
-    this.app.workspace.onLayoutReady(() => this.registerWatchers());
+    this.app.workspace.onLayoutReady(async () => {
+      await this.moveOldEvidence();
+      this.registerWatchers();
+    });
   }
 
   onunload() {
@@ -93,15 +109,94 @@ class CopilotStepLogPlugin extends Plugin {
     await leaf.setViewState({ type: GRAPH_VIEW, active: true, state: { notePath: this.activeOriginalNotePath() } });
   }
 
-  /** Every original note that has a Steps History, by path. */
-  notesWithHistory() {
+  /** Every normal note in the vault (no chats, no step logs), by path. */
+  trackableNotes() {
+    return this.app.vault.getMarkdownFiles().filter((f) => this.paths.isTrackable(f)).map((f) => f.path).sort();
+  }
+
+  // ----- the audit trail -----
+
+  /**
+   * v0.10 renamed "step-log-history" to "AI Evidence" and "<Note> - Changes"
+   * to "<Note> - Receipts". Move what an older version wrote, then rewrite the
+   * Steps History notes and receipts so their links point to the new places.
+   */
+  async moveOldEvidence() {
+    const vault = this.app.vault;
     const folder = this.paths.historyFolder();
-    return this.app.vault
-      .getMarkdownFiles()
-      .map((f) => logTarget(f.path, folder))
-      .filter((t) => t && t.kind === "history" && this.app.vault.getAbstractFileByPath(t.notePath))
-      .map((t) => t.notePath)
-      .sort();
+    let moved = false;
+    const from = this.settings.moveFrom;
+    if (from) {
+      const old = vault.getAbstractFileByPath(from);
+      if (old && !vault.getAbstractFileByPath(folder)) {
+        await vault.rename(old, folder);
+        moved = true;
+      }
+      delete this.settings.moveFrom;
+      await this.saveState();
+    }
+    // Old "- Changes" folders inside the evidence folder become "- Receipts".
+    const dirs = new Set();
+    for (const f of vault.getMarkdownFiles()) {
+      const dir = f.path.split("/").slice(0, -1).join("/");
+      if (dir.startsWith(folder + "/") && dir.endsWith(LEGACY_CHANGES_SUFFIX)) dirs.add(dir);
+    }
+    for (const dir of dirs) {
+      const to = dir.slice(0, -LEGACY_CHANGES_SUFFIX.length) + CHANGES_SUFFIX;
+      const f = vault.getAbstractFileByPath(dir);
+      if (f && !vault.getAbstractFileByPath(to)) {
+        await vault.rename(f, to);
+        moved = true;
+      }
+    }
+    if (!moved) return;
+    for (const { path } of this.auditNotes()) {
+      const note = vault.getAbstractFileByPath(path);
+      if (note instanceof TFile) await this.history.write(note, Object.values(this.entries));
+    }
+    await this.history.writeAuditTrail(this.auditNotes());
+    new Notice(`AI Evidence: your step logs are now in the “${folder}” folder, with a receipt for each Copilot change.`);
+  }
+
+  /** The runs that edited a note. */
+  runsThatEdited(notePath) {
+    return Object.values(this.entries).filter((e) => (e.edited || []).some((t) => this.paths.resolve(t)?.path === notePath));
+  }
+
+  /** Every note an AI changed, with the runs that changed it: [{ path, entries }]. */
+  auditNotes() {
+    const byPath = new Map();
+    for (const e of Object.values(this.entries)) {
+      for (const t of e.edited || []) {
+        const note = this.paths.resolve(t);
+        if (!note || !this.paths.isTrackable(note)) continue;
+        if (!byPath.has(note.path)) byPath.set(note.path, []);
+        const list = byPath.get(note.path);
+        if (!list.includes(e)) list.push(e);
+      }
+    }
+    return [...byPath.entries()].map(([path, entries]) => ({ path, entries }));
+  }
+
+  /** Command: check every receipt's fingerprints and rewrite "Audit Trail.md". */
+  async verifyReceipts() {
+    const rows = await this.history.writeAuditTrail(this.auditNotes());
+    const bad = rows.filter((r) => r.status && (r.status.status === "edited" || r.status.status === "missing"));
+    const ok = rows.filter((r) => r.status && r.status.status === "verified").length;
+    if (!rows.length) new Notice("AI Evidence: no receipts yet.");
+    else if (!bad.length) new Notice(`AI Evidence: ${rows.length} receipt${rows.length === 1 ? "" : "s"} checked. ✔ ${ok} verified, no problems.`);
+    else {
+      new Notice(`AI Evidence: ⚠ ${bad.length} of ${rows.length} receipts have a problem:\n` + bad.slice(0, 5).map((r) => `${noExt(r.notePath).split("/").pop()}, ${r.time}: ${statusText(r.status)}`).join("\n"), 12000);
+    }
+    await this.openAuditTrail();
+    return rows;
+  }
+
+  async openAuditTrail() {
+    const path = this.history.auditTrailPath();
+    if (!this.app.vault.getAbstractFileByPath(path)) await this.history.writeAuditTrail(this.auditNotes());
+    const f = this.app.vault.getAbstractFileByPath(path);
+    if (f instanceof TFile) await this.app.workspace.getLeaf("tab").openFile(f);
   }
 
   /** Command: open the current note's Steps History (created if missing). */
@@ -119,7 +214,9 @@ class CopilotStepLogPlugin extends Plugin {
 
   registerCommands() {
     this.addCommand({ id: "open-steps-history", name: "Open Steps History for this note", callback: () => this.openStepsHistory() });
-    this.addCommand({ id: "open-step-graph", name: "Open step graph (history red, original green)", callback: () => this.openStepGraph() });
+    this.addCommand({ id: "open-step-graph", name: "Open AI Evidence (history red, original green)", callback: () => this.openStepGraph() });
+    this.addCommand({ id: "open-audit-trail", name: "Open AI Evidence audit trail (every receipt)", callback: () => this.openAuditTrail() });
+    this.addCommand({ id: "verify-receipts", name: "Verify AI Evidence receipts (check snapshot fingerprints)", callback: () => this.verifyReceipts() });
     for (const c of MOVE_COMMANDS) {
       this.addCommand({
         id: c.id,
@@ -183,7 +280,18 @@ class CopilotStepLogPlugin extends Plugin {
   async onFileRenamed(file, oldPath) {
     if (!this.paths.isTrackable(file)) return;
     await this.store.rename(oldPath, file.path);
-    if (this.settings.mode === "history") await this.history.renameFor(oldPath, file, Object.values(this.entries));
+    for (const e of Object.values(this.entries)) {
+      if (e.proof && e.proof[oldPath]) {
+        e.proof[file.path] = e.proof[oldPath];
+        delete e.proof[oldPath];
+      }
+    }
+    await this.saveState();
+    this.noteDiff.invalidate();
+    if (this.settings.mode === "history") {
+      await this.history.renameFor(oldPath, file, Object.values(this.entries));
+      await this.history.writeAuditTrail(this.auditNotes());
+    }
     this.refreshBar(file);
   }
 
@@ -218,6 +326,8 @@ class CopilotStepLogPlugin extends Plugin {
       await this.history.trashFor(p);
       await this.store.remove(p);
     }
+    await this.history.writeAuditTrail(this.auditNotes()); // their receipts leave the audit trail
+    this.noteDiff.invalidate();
     new Notice(one ? "Steps History deleted." : `Deleted the Steps History of ${notePaths.length} notes.`);
   }
 
@@ -305,16 +415,45 @@ class CopilotStepLogPlugin extends Plugin {
     const snapshots = this.store.snapshots(note.path);
     const current = await this.app.vault.read(note);
     let list = await this.store.load(note.path);
+    const frozen = []; // [{ entry, before, after }] for the .md snapshots
+    const edits = runs.filter((e) => this.history.editedNote(e, note)); // runs with a change log
     runs.forEach((e, i) => {
       const next = runs[i + 1];
-      const before = contentBefore(snapshots, parseStamp(e.requestTime));
+      // The note as it was when you sent the prompt. If the plugin never saw
+      // it, fall back to the last saved version (the previous run's "after").
+      const before = contentBefore(snapshots, parseStamp(e.requestTime)) ?? (list.length ? list[list.length - 1].content : null);
       const after = next ? contentBefore(snapshots, parseStamp(next.requestTime)) : current;
-      if (after == null) return;
-      const meta = { requestTime: e.requestTime, time: e.time, request: e.request, historyPath: e.historyPath, runKey: e.key };
-      list = addRunVersions(list, before, after, meta, this.settings.maxVersionsPerNote);
+      if (after != null) {
+        const meta = { requestTime: e.requestTime, time: e.time, request: e.request, historyPath: e.historyPath, runKey: e.key };
+        list = addRunVersions(list, before, after, meta, this.settings.maxVersionsPerNote);
+      }
+      // Snapshots only for runs that edited this note. Runs that only read it
+      // don't change it, so "after" is the text before the next *editing* run.
+      const k = edits.indexOf(e);
+      if (k < 0) return;
+      const nextEdit = edits[k + 1];
+      const frozenAfter = nextEdit ? contentBefore(snapshots, parseStamp(nextEdit.requestTime)) : current;
+      if (frozenAfter != null) frozen.push({ entry: e, before, after: frozenAfter });
     });
     await this.store.save(note.path, list);
     this.store.setPosition(note.path, null);
+    // Freeze each run as .md files and fingerprint them, then rewrite the
+    // receipts ("What changed", proof) and the vault's Audit Trail.
+    for (const f of frozen) {
+      await this.history.writeSnapshots(note.path, f.entry, f.before, f.after);
+      const texts = await this.history.snapshotTexts(note.path, f.entry);
+      f.entry.proof = f.entry.proof || {};
+      const proof = f.entry.proof[note.path] || {};
+      if (!proof.before && texts.before != null) proof.before = await sha256(texts.before); // set once: Before is frozen
+      if (texts.after != null) proof.after = await sha256(texts.after); // follows the run while Copilot is still editing
+      if (texts.before != null && texts.after != null) Object.assign(proof, wordCounts(texts.before, texts.after));
+      f.entry.proof[note.path] = proof;
+    }
+    if (frozen.length) {
+      this.noteDiff.invalidate(); // the note has a new "before"
+      await this.history.write(note, Object.values(this.entries));
+      await this.history.writeAuditTrail(this.auditNotes());
+    }
   }
 
   // ----- the « ‹ › » bar -----
@@ -373,12 +512,20 @@ class CopilotStepLogPlugin extends Plugin {
     if (view.file !== file) return; // the pane switched notes meanwhile
     const state = barState(list, this.store.position(file.path), live);
     const historyPath = this.history.pathFor(file.path);
+    const links = this.app.vault.getAbstractFileByPath(historyPath)
+      ? [{ icon: "history", label: "Open Steps History", onClick: () => this.openInNewTab(historyPath, file.path) }]
+      : [];
+
+    // GitHub-style diff: the note now vs. the note before the last AI change
+    // (only on the live version, not while the bar shows an older one).
+    const badge = await this.noteDiff.apply(view, file, this.store.position(file.path) == null, () => this.renderPane(view));
+    if (view.file !== file) return;
+    if (badge) links.unshift(badge);
+
     NavBar.render(view, state, {
       tooltip: barTooltip(state, file.stat && file.stat.mtime),
       onMove: (m) => this.moveVersion(file, m),
-      links: this.app.vault.getAbstractFileByPath(historyPath)
-        ? [{ icon: "history", label: "Open Steps History", onClick: () => this.openInNewTab(historyPath, file.path) }]
-        : [],
+      links,
     });
   }
 
@@ -425,7 +572,8 @@ class CopilotStepLogPlugin extends Plugin {
   // ----- persistence -----
 
   async saveState() {
-    await this.saveData({ settings: this.settings, entries: this.entries });
+    const { moveFrom, ...settings } = this.settings; // moveFrom is only for this session's move
+    await this.saveData({ settings, entries: this.entries });
   }
 }
 

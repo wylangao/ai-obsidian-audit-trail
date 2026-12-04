@@ -62,7 +62,7 @@ function parseMessages(text) {
 function parseConversation(text, sourcePath, opts = {}) {
   const fm = parseFrontmatter(text);
   const session = fm.sessionId || fm.epoch || sourcePath;
-  const historyPrefix = String(opts.logFolder || "step-log-history").replace(/\/+$/, "") + "/";
+  const historyPrefix = String(opts.logFolder || "AI Evidence").replace(/\/+$/, "") + "/";
   const entries = [];
   let lastUser = null;
   let aiIndex = 0;

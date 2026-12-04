@@ -1,13 +1,13 @@
 // Browsing the step logs with the « ‹ › » bar. No Obsidian APIs.
 //
-//   step-log-history/Essay - Steps History.md          a note's Steps History
-//   step-log-history/Essay - Changes/<time> - Essay.md  one file per Copilot change
+//   AI Evidence/Essay - Steps History.md           a note's Steps History
+//   AI Evidence/Essay - Receipts/<time> - Essay.md  one receipt per Copilot change
 //
 // On the Steps History the bar reads "Log · 3 changes" (‹ opens the newest change);
 // on a change file it reads "2 / 3" and steps between changes.
 
 const { MOVES } = require("./versions");
-const { STEPS_HISTORY_SUFFIX, CHANGES_SUFFIX } = require("./render");
+const { STEPS_HISTORY_SUFFIX, CHANGES_SUFFIX, LEGACY_CHANGES_SUFFIX } = require("./render");
 
 /**
  * Which note a step-log file belongs to.
@@ -19,7 +19,9 @@ function logTarget(path, folder) {
   const rel = path.slice(base.length, -3);
   if (rel.endsWith(STEPS_HISTORY_SUFFIX)) return { notePath: rel.slice(0, -STEPS_HISTORY_SUFFIX.length) + ".md", kind: "history" };
   const dir = rel.split("/").slice(0, -1).join("/");
-  if (dir.endsWith(CHANGES_SUFFIX)) return { notePath: dir.slice(0, -CHANGES_SUFFIX.length) + ".md", kind: "change" };
+  for (const suffix of [CHANGES_SUFFIX, LEGACY_CHANGES_SUFFIX]) {
+    if (dir.endsWith(suffix)) return { notePath: dir.slice(0, -suffix.length) + ".md", kind: "change" };
+  }
   return null;
 }
 

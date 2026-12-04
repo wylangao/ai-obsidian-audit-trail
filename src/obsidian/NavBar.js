@@ -33,9 +33,11 @@ class NavBar {
    * Draw the bar in one pane.
    * @param view     the MarkdownView showing the note or step log
    * @param state    barState() (core/versions) or logBarState() (core/logs);
-   *                 an optional state.text replaces the "2 / 3" counter
+   *                 an optional state.text replaces the "2 / 3" counter;
+   *                 an optional state.stamp (a time) is shown before it
    * @param options  { tooltip, onMove(move), links: [{ icon, label, onClick }] }
-   *                 links: extra buttons after the arrows (open note, Steps History…)
+   *                 links: extra buttons after the arrows (open note, Steps History…);
+   *                 a link with `text` is a text button (`active` = pressed)
    */
   static render(view, state, { tooltip, onMove, links = [] }) {
     NavBar.clear(view);
@@ -50,6 +52,8 @@ class NavBar {
 
     for (const b of BUTTONS) {
       if (b.counter) {
+        // Optional time of the change, before the counter ("Dec 2, 8:29 PM  Change 6 / 6").
+        if (state.stamp) bar.createSpan({ cls: "csl-label csl-stamp", text: state.stamp, attr: { "aria-label": tooltip } });
         bar.createSpan({
           cls: "csl-label",
           text: state.text || (state.edited ? `Edited · ${state.total}` : `${state.index + 1} / ${state.total}`),
@@ -61,7 +65,13 @@ class NavBar {
       if (state[b.disabledWhen]) btn.addClass("is-disabled");
     }
 
-    for (const l of links) NavBar.button(bar, l.icon, l.label, l.onClick);
+    for (const l of links) {
+      if (l.text) {
+        // A text button, e.g. the "+12 −3" diff badge.
+        const el = bar.createEl("a", { cls: `clickable-icon view-action csl-badge${l.active ? " is-active" : ""}`, text: l.text, attr: { "aria-label": l.label } });
+        el.addEventListener("click", l.onClick);
+      } else NavBar.button(bar, l.icon, l.label, l.onClick);
+    }
   }
 
   static button(parent, icon, label, onClick) {

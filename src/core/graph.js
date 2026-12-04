@@ -1,20 +1,19 @@
 // The step graph's model: which dots to draw, where, and what their hover
 // shows. No Obsidian APIs (drawing lives in obsidian/StepGraphView.js).
 //
-//   green dot  = an original note
+//   green dot  = a note Copilot has changed
 //   red dots   = its Steps History and each change log, linked to the green dot
+//   gray dot   = a note AI hasn't changed yet (no change logs)
 
-const { noExt, formatCentral } = require("./text");
+const { noExt, formatCentral, fileStamp } = require("./text");
 const { changeTime } = require("./logs");
 const { MOVES } = require("./versions");
 
 /** Width x height of one cluster's area in the graph's coordinate space. */
 const CELL = { w: 420, h: 340 };
 
-/** "2026/12/02 19:41:36" -> "2026-12-02 194136", the prefix of a change log's file name. */
-function stampOf(copilotTime) {
-  return String(copilotTime).split("/").join("-").split(":").join("");
-}
+/** "2026/12/02 19:41:36" -> "2026-12-02 194136", the prefix of a receipt's file name. */
+const stampOf = fileStamp;
 
 /**
  * One cluster: an original note and its step logs.
@@ -24,6 +23,9 @@ function stampOf(copilotTime) {
  * @param entries       logged Copilot runs, to show what was asked for each change
  */
 function buildCluster(notePath, historyPath, changePaths, entries = []) {
+  const label = noExt(notePath).split("/").pop();
+  // Not changed by AI yet: a lone gray dot (an empty Steps History isn't evidence).
+  if (!changePaths.length) return { green: { kind: "original", path: notePath, label, color: "gray" }, reds: [] };
   const byStamp = new Map(entries.map((e) => [stampOf(e.time), e]));
   const reds = [];
   if (historyPath) reds.push({ kind: "history", path: historyPath, label: "Steps History", detail: `${changePaths.length} change${changePaths.length === 1 ? "" : "s"}` });
@@ -35,11 +37,14 @@ function buildCluster(notePath, historyPath, changePaths, entries = []) {
       kind: "change",
       path: p,
       label: `Change ${i + 1}`,
+      entry: entry || null, // the run behind this receipt, for checking its fingerprints
+      when,
+      request: entry && entry.request ? entry.request : "",
       detail: when + (entry && entry.request ? ` · “${entry.request}”` : ""),
     });
   });
   return {
-    green: { kind: "original", path: notePath, label: noExt(notePath).split("/").pop() },
+    green: { kind: "original", path: notePath, label, color: "green" },
     reds,
   };
 }
@@ -79,8 +84,16 @@ function graphSize(laidOut, columns = 3) {
 
 /** Hover text for a green dot: every red item linked to it. */
 function greenHoverLines(cluster) {
+  if (cluster.green.color === "gray") return [`${cluster.green.label}: not changed by AI yet`];
   if (!cluster.reds.length) return [`${cluster.green.label}: no history yet`];
   return [`${cluster.green.label}: ${cluster.reds.length} history item${cluster.reds.length === 1 ? "" : "s"}`, ...cluster.reds.map((r) => `${r.label}: ${r.detail}`)];
+}
+
+/** Hover text for a red dot: which note it belongs to, what it is, and (for a receipt) its check. */
+function redHoverLines(cluster, red, check = "") {
+  const lines = [`${cluster.green.label}: ${red.label}`, red.detail];
+  if (check) lines.push(check);
+  return lines;
 }
 
 /**
@@ -91,7 +104,7 @@ function changeTimeline(clusters) {
   const items = [];
   clusters.forEach((c, ci) =>
     c.reds.forEach((r, ri) => {
-      if (r.kind === "change") items.push({ cluster: ci, red: ri, path: r.path, time: changeTime(r.path), label: r.label, detail: r.detail, note: c.green.label });
+      if (r.kind === "change") items.push({ cluster: ci, red: ri, path: r.path, time: changeTime(r.path), when: r.when, request: r.request, label: r.label, detail: r.detail, note: c.green.label });
     })
   );
   return items.sort((a, b) => a.time - b.time || (a.path < b.path ? -1 : 1));
@@ -108,7 +121,7 @@ function timelineState(items, pos) {
   const p = timelinePosition(items, pos);
   if (p == null) return null;
   const n = items.length;
-  return { index: p, total: n, edited: false, text: `Change ${p + 1} / ${n}`, version: { label: items[p].label }, atStart: p === 0, atEnd: p === n - 1 };
+  return { index: p, total: n, edited: false, stamp: items[p].when, text: `Change ${p + 1} / ${n}`, version: { label: items[p].label }, atStart: p === 0, atEnd: p === n - 1 };
 }
 
 /** Move along the timeline: "first" | "prev" | "next" | "latest". Returns the new position. */
@@ -119,20 +132,60 @@ function timelineMove(items, pos, moveName) {
   return np < 0 || np >= items.length ? p : np;
 }
 
-/** Caption under the graph for the change being shown. */
-function timelineCaption(items, pos) {
+/**
+ * Clusters whose note AI hadn't changed yet at the timeline's current change:
+ * their first change comes later. The graph draws them gray until you step past it.
+ * @returns Set of cluster indexes
+ */
+function notYetChanged(items, pos) {
+  const p = timelinePosition(items, pos);
+  const out = new Set();
+  if (p == null) return out;
+  const first = new Map(); // cluster -> index of its first change
+  items.forEach((it, k) => { if (!first.has(it.cluster)) first.set(it.cluster, k); });
+  for (const [cluster, k] of first) if (k > p) out.add(cluster);
+  return out;
+}
+
+/** Hover text for the timeline bar: the prompt behind the change being shown. */
+function timelinePrompt(items, pos) {
   const p = timelinePosition(items, pos);
   if (p == null) return "";
   const it = items[p];
-  return `${it.note} · Change ${p + 1} of ${items.length} · ${it.detail}`;
+  return it.request ? `Prompt: “${it.request}”` : `${it.note} · ${it.label}: no prompt logged`;
 }
 
 /** The legend shown in the corner. */
 function legendItems(local) {
   return [
-    { color: "green", text: local ? "Green: original note (hover to list its history)" : "Green: original notes (hover to list their history)" },
+    { color: "green", text: local ? "Green: note changed by AI (hover to list its history)" : "Green: notes changed by AI (hover to list their history)" },
     { color: "red", text: "Red: history (hover to see the original note)" },
+    { color: "gray", text: "Gray: not changed by AI yet" },
+    { color: "flagged", text: "Orange ring: receipt edited after it was made" },
   ];
 }
 
-module.exports = { CELL, stampOf, buildCluster, layoutClusters, graphSize, greenHoverLines, changeTimeline, timelineState, timelineMove, timelineCaption, legendItems };
+/**
+ * Which notes the graph shows: with a note open, every note in its folder
+ * and the folders inside it (its branch); otherwise every note.
+ * Notes changed by AI come first, so they survive the `max` cut.
+ * @param allPaths   every normal note in the vault
+ * @param changed    (path) => true if AI changed that note
+ */
+function notesInBranch(allPaths, notePath, changed = () => false, max = Infinity) {
+  const dir = notePath ? notePath.split("/").slice(0, -1).join("/") : "";
+  const inBranch = allPaths.filter((p) => !dir || p.startsWith(dir + "/"));
+  if (notePath && !inBranch.includes(notePath)) inBranch.push(notePath);
+  const sorted = inBranch.slice().sort((a, b) => Number(changed(b)) - Number(changed(a)) || (a < b ? -1 : a > b ? 1 : 0));
+  // Keep the open note even when there are more notes than `max`.
+  const kept = sorted.slice(0, max);
+  if (notePath && !kept.includes(notePath)) kept[kept.length - 1] = notePath;
+  return { paths: kept, total: sorted.length, folder: dir };
+}
+
+/** Grid columns for n clusters: at least 3, about square for many notes. */
+function gridColumns(n) {
+  return Math.max(3, Math.ceil(Math.sqrt(n)));
+}
+
+module.exports = { CELL, stampOf, buildCluster, layoutClusters, graphSize, greenHoverLines, redHoverLines, changeTimeline, timelineState, timelineMove, timelinePrompt, notYetChanged, legendItems, notesInBranch, gridColumns };

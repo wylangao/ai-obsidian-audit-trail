@@ -22,14 +22,14 @@ class StepLogSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName("Where to put the steps")
-      .setDesc("History folder: each note gets a \"Steps History\" note and a change log per Copilot edit, and the note's toolbar gets back and forward buttons for its versions. Inside the note: a folded box at the bottom of the note.")
+      .setDesc("History folder: each note gets a \"Steps History\" note and a receipt per Copilot edit (with Before/After snapshots), and the note's toolbar gets back and forward buttons for its versions. Inside the note: a folded box at the bottom of the note.")
       .addDropdown((d) => d
         .addOption("history", "History folder and version buttons")
         .addOption("inline", "Inside the note")
         .setValue(s.mode)
         .onChange(async (v) => { s.mode = v; await save(); this.plugin.refreshBar(); }));
 
-    this.text("History folder", "Where each note's \"Steps History\" note and change logs are kept.", "logFolder", (v) => v.trim() || DEFAULT_SETTINGS.logFolder);
+    this.text("History folder", "The AI Evidence folder: each note's \"Steps History\", receipts and snapshots, and the vault's \"Audit Trail\".", "logFolder", (v) => v.trim() || DEFAULT_SETTINGS.logFolder);
     this.toggle("Create a \"Steps History\" note for every new note", "createHistoryForNewNotes");
     this.number("Versions kept per note", "maxVersionsPerNote", 2);
     this.text(

@@ -42,9 +42,9 @@ test("entry keys are stable across re-parsing", () => {
 });
 
 test("history notes are never targets", () => {
-  const text = fixture.replace("Write (edit): Essay Notes.md", "Write (edit): step-log-history/x.md");
+  const text = fixture.replace("Write (edit): Essay Notes.md", "Write (edit): AI Evidence/x.md");
   const [, b] = parseConversation(text, SOURCE);
-  assert.ok(!b.targets.some((t) => t.startsWith("step-log-history/")));
+  assert.ok(!b.targets.some((t) => t.startsWith("AI Evidence/")));
 });
 
 test("parseStamp reads Copilot timestamps as local time", () => {
