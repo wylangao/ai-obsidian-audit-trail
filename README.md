@@ -85,7 +85,7 @@ Edit files in `src/`, never `dist/main.js`. The build overwrites it.
 
 ## Install
 
-Until it is in Obsidian's community plugin directory: download `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/wylangao/copilot-step-log/releases/latest), put them in `<your vault>/.obsidian/plugins/copilot-step-log/`, then enable **Copilot Step Log** in **Settings → Community plugins**.
+Until it is in Obsidian's community plugin directory: download `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/wylangao/ai-obsidian-audit-trail/releases/latest), put them in `<your vault>/.obsidian/plugins/copilot-step-log/`, then enable **Copilot Step Log** in **Settings → Community plugins**.
 
 ## What it writes
 

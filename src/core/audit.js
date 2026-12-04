@@ -49,6 +49,9 @@ const STATUS_TEXT = {
   unproven: "– No fingerprints (made before v0.10)",
 };
 
+/** Short labels for the Audit Trail's Check column. */
+const CHECK_LABEL = { verified: "✔ Verified", edited: "⚠ Edited", missing: "⚠ Missing", unproven: "– No fingerprints" };
+
 function statusText(result) {
   if (!result) return "";
   const base = STATUS_TEXT[result.status] || "";
@@ -96,7 +99,7 @@ function renderAuditTrail(rows, formatTime = (t) => t, { created = "" } = {}) {
   lines.push("| When | Note | Prompt | Words −/+ | Receipt | Check |", "| --- | --- | --- | --- | --- | --- |");
   for (const r of sorted) {
     const words = r.removed == null ? "" : `−${r.removed} / +${r.added}`;
-    const check = r.status ? STATUS_TEXT[r.status.status].split(":")[0] : "";
+    const check = r.status ? CHECK_LABEL[r.status.status] : "";
     lines.push(
       `| ${cell(formatTime(r.time))} | [[${noExt(r.notePath)}\\|${cell(noExt(r.notePath).split("/").pop())}]] | ${cell(r.request ? `“${r.request}”` : "")} | ${words} | [[${noExt(r.receiptPath)}\\|open]] | ${check} |`
     );

@@ -88,7 +88,7 @@ test("notes AI hasn't changed are lone gray dots; changed notes stay green with 
 });
 
 test("the graph shows the open note's branch: its folder and the folders inside it", () => {
-  const { notesInBranch, gridColumns } = require("../src/core/graph");
+  const { notesInBranch } = require("../src/core/graph");
   const all = ["A.md", "Law/Essay.md", "Law/Notes.md", "Law/Drafts/Old.md", "Lawyer/X.md", "Work/Y.md"];
   const changed = (p) => p === "Law/Notes.md";
   const local = notesInBranch(all, "Law/Essay.md", changed);
@@ -101,8 +101,6 @@ test("the graph shows the open note's branch: its folder and the folders inside 
   assert.deepStrictEqual(capped, { paths: ["Work/Y.md"], total: 1, folder: "Work" });
   const top = notesInBranch(all, "A.md", changed, 2);
   assert.ok(top.paths.includes("Law/Notes.md") && top.paths.includes("A.md") && top.total === 6);
-  assert.strictEqual(gridColumns(4), 3);
-  assert.strictEqual(gridColumns(100), 10);
 });
 
 test("timeline: a note is gray until the timeline reaches its first AI change", () => {
@@ -121,4 +119,16 @@ test("hovering a red dot names its note, then what the dot is", () => {
   assert.deepStrictEqual(redHoverLines(cluster, cluster.reds[2]), ["Essay: Change 2", "Dec 2, 2026, 8:31:30 PM CST · “highlight every verb in red”"]);
   assert.deepStrictEqual(redHoverLines(cluster, cluster.reds[2], "✔ Verified").slice(-1), ["✔ Verified"]);
   assert.ok(cluster.reds[2].entry, "a receipt dot knows its run, so its fingerprints can be checked");
+});
+
+test("layout: lone gray dots pack closely below the notes that have history", () => {
+  const changed = buildCluster("A.md", "h.md", ["AI Evidence/A - Receipts/2026-12-02 101010 - A.md"]);
+  const grays = Array.from({ length: 40 }, (_, i) => buildCluster(`G${i}.md`, null, []));
+  const laid = layoutClusters([changed, ...grays]);
+  const lowestRed = Math.max(...laid[0].reds.map((r) => r.y));
+  assert.ok(laid.slice(1).every((c) => c.green.y > lowestRed - 1), "gray dots sit below the changed note's cell");
+  const gap = Math.hypot(laid[1].green.x - laid[2].green.x, laid[1].green.y - laid[2].green.y);
+  assert.ok(gap < 200, `gray dots ${gap}px apart, not a full cell`);
+  const size = graphSize(laid);
+  assert.ok(size.h < 1600, `40 gray notes fit in ${size.h}px, not 14 rows of cells`);
 });

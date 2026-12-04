@@ -105,8 +105,10 @@ class CopilotStepLogPlugin extends Plugin {
    * red = its history). With no note open, every note that has history.
    */
   async openStepGraph() {
+    // Read the open note first: opening the new tab makes it the active (empty) one.
+    const notePath = this.activeOriginalNotePath();
     const leaf = this.app.workspace.getLeaf("tab");
-    await leaf.setViewState({ type: GRAPH_VIEW, active: true, state: { notePath: this.activeOriginalNotePath() } });
+    await leaf.setViewState({ type: GRAPH_VIEW, active: true, state: { notePath } });
   }
 
   /** Every normal note in the vault (no chats, no step logs), by path. */

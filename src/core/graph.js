@@ -11,6 +11,8 @@ const { MOVES } = require("./versions");
 
 /** Width x height of one cluster's area in the graph's coordinate space. */
 const CELL = { w: 420, h: 340 };
+/** Spacing between lone gray dots (notes AI hasn't changed). */
+const GRAY_GAP = 110;
 
 /** "2026/12/02 19:41:36" -> "2026-12-02 194136", the prefix of a receipt's file name. */
 const stampOf = fileStamp;
@@ -55,10 +57,27 @@ function buildCluster(notePath, historyPath, changePaths, entries = []) {
  * Clusters are laid out in a grid, `columns` wide.
  */
 function layoutClusters(clusters, columns = 3) {
-  const cols = Math.max(1, Math.min(columns, clusters.length));
-  return clusters.map((c, i) => {
-    const cx = (i % cols) * CELL.w + CELL.w / 2;
-    const cy = Math.floor(i / cols) * CELL.h + CELL.h / 2;
+  // Notes with history get a full cell each; lone gray dots (not changed by AI)
+  // are packed closely in rows below them, so a big vault stays readable.
+  const withHistory = clusters.filter((c) => c.reds.length).length;
+  const cols = Math.max(1, Math.min(columns, withHistory || clusters.length));
+  const width = Math.max(cols, 3) * CELL.w; // gray rows are at least three cells wide
+  const grayCols = Math.max(1, Math.floor(width / GRAY_GAP));
+  const top = Math.ceil(withHistory / cols) * CELL.h;
+  let big = 0;
+  let small = 0;
+  return clusters.map((c) => {
+    let cx;
+    let cy;
+    if (c.reds.length || !withHistory) {
+      cx = (big % cols) * CELL.w + CELL.w / 2;
+      cy = Math.floor(big / cols) * CELL.h + CELL.h / 2;
+      big++;
+    } else {
+      cx = (small % grayCols) * GRAY_GAP + GRAY_GAP / 2;
+      cy = top + Math.floor(small / grayCols) * GRAY_GAP + GRAY_GAP / 2;
+      small++;
+    }
     const n = c.reds.length;
     const radius = Math.max(110, (n * 34) / (2 * Math.PI));
     return {
@@ -74,11 +93,14 @@ function layoutClusters(clusters, columns = 3) {
 
 /** The graph's coordinate space for a laid-out set of clusters. */
 function graphSize(laidOut, columns = 3) {
-  const cols = Math.max(1, Math.min(columns, laidOut.length));
-  const rows = Math.max(1, Math.ceil(laidOut.length / cols));
-  let w = cols * CELL.w;
-  let h = rows * CELL.h;
-  for (const c of laidOut) for (const r of c.reds) { w = Math.max(w, r.x + 80); h = Math.max(h, r.y + 60); }
+  const withHistory = laidOut.filter((c) => c.reds.length).length;
+  let w = Math.max(1, Math.min(columns, withHistory || laidOut.length)) * CELL.w;
+  let h = Math.max(1, Math.ceil(withHistory / Math.max(1, Math.min(columns, withHistory || 1)))) * CELL.h;
+  for (const c of laidOut) {
+    w = Math.max(w, c.green.x + GRAY_GAP / 2);
+    h = Math.max(h, c.green.y + GRAY_GAP / 2);
+    for (const r of c.reds) { w = Math.max(w, r.x + 80); h = Math.max(h, r.y + 60); }
+  }
   return { w, h };
 }
 
@@ -183,9 +205,5 @@ function notesInBranch(allPaths, notePath, changed = () => false, max = Infinity
   return { paths: kept, total: sorted.length, folder: dir };
 }
 
-/** Grid columns for n clusters: at least 3, about square for many notes. */
-function gridColumns(n) {
-  return Math.max(3, Math.ceil(Math.sqrt(n)));
-}
 
-module.exports = { CELL, stampOf, buildCluster, layoutClusters, graphSize, greenHoverLines, redHoverLines, changeTimeline, timelineState, timelineMove, timelinePrompt, notYetChanged, legendItems, notesInBranch, gridColumns };
+module.exports = { CELL, stampOf, buildCluster, layoutClusters, graphSize, greenHoverLines, redHoverLines, changeTimeline, timelineState, timelineMove, timelinePrompt, notYetChanged, legendItems, notesInBranch };

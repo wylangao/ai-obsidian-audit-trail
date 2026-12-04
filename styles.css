@@ -278,6 +278,7 @@
 }
 .csl-diff .csl-del,
 .markdown-rendered del.csl-del {
+  margin-right: 3px; /* a gap before the word that replaced it */
   color: var(--text-error);
   background: rgba(var(--color-red-rgb), 0.12);
   text-decoration: line-through;

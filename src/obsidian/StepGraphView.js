@@ -9,7 +9,7 @@
 //   - click any dot to open that note
 
 const { ItemView, MarkdownRenderer, TFile } = require("obsidian");
-const { buildCluster, layoutClusters, graphSize, greenHoverLines, redHoverLines, legendItems, notesInBranch, gridColumns, changeTimeline, timelineState, timelineMove, timelinePrompt, notYetChanged } = require("../core/graph");
+const { buildCluster, layoutClusters, graphSize, greenHoverLines, redHoverLines, legendItems, notesInBranch, changeTimeline, timelineState, timelineMove, timelinePrompt, notYetChanged } = require("../core/graph");
 const { createSimulation, frame, setDragging, breathOf, reheat } = require("../core/physics");
 const { NavBar } = require("./NavBar");
 const { statusText } = require("../core/audit");
@@ -105,15 +105,14 @@ class StepGraphView extends ItemView {
 
     const local = Boolean(this.notePath);
     const raw = this.clusters();
-    const columns = gridColumns(raw.length);
-    const clusters = layoutClusters(raw, columns);
+    const clusters = layoutClusters(raw);
     this.drawLegend(root, local);
     if (!clusters.length) {
       root.createDiv({ cls: "csl-graph-empty", text: "No notes here yet." });
       return;
     }
 
-    const { w, h } = graphSize(clusters, columns);
+    const { w, h } = graphSize(clusters);
     const svg = document.createElementNS(SVG_NS, "svg");
     svg.setAttribute("class", "csl-graph-svg");
     root.appendChild(svg);

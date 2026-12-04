@@ -114,7 +114,7 @@ function fakeVault(files) {
         },
       },
       metadataCache: { getFirstLinkpathDest: () => null },
-      workspace: { onLayoutReady() {}, getActiveFile: () => active.file, getLeaf: () => ({ openFile: async (f) => { opened.push(f.path); }, setViewState: async (st) => { opened.push(st); } }), getActiveViewOfType: () => null, getLeavesOfType: () => [], on() {} },
+      workspace: { onLayoutReady() {}, getActiveFile: () => active.file, getLeaf: (kind) => { if (kind === "tab") active.file = null; /* like Obsidian: a new tab becomes the active one */ return { openFile: async (f) => { opened.push(f.path); }, setViewState: async (st) => { opened.push(st); } }; }, getActiveViewOfType: () => null, getLeavesOfType: () => [], on() {} },
       plugins: { plugins: {} },
     },
   };
@@ -434,7 +434,7 @@ test("verify: a snapshot edited after its receipt is flagged in the Audit Trail"
   assert.deepStrictEqual(rows[0].status.problems, ["Before snapshot was edited after this receipt"]);
   const trail = files["AI Evidence/Audit Trail.md"];
   assert.ok(trail.includes("problems: 1"));
-  assert.ok(trail.includes("⚠ Edited after the receipt"));
+  assert.ok(trail.includes("| ⚠ Edited |"));
   // ...and processing the chat again doesn't re-fingerprint the edited Before.
   await p.processConversation(new TFile(CONV), true);
   rows = await p.verifyReceipts();
